@@ -189,7 +189,7 @@ if (!LANGS.de) LANGS.de = { name: 'Deutsch', flag: '🇩🇪', speech: 'de-DE' }
 if (!LANGS.wi) LANGS.wi = { name: 'Wissen', flag: '💡', speech: null };          // Frage-Antwort-Karten (Sachunterricht, Geschichte, Bio …)
 const MATH = { name: 'Mathe', flag: '🧮' };                                          // Mathe-Trainer: Aufgaben werden erzeugt, nicht importiert
 const CLOUD = !!(C.supabaseUrl && C.supabaseKey);
-const VERSION = '1.7';
+const VERSION = '1.7.1';
 const PARENT = '__parent';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -2692,6 +2692,8 @@ function renderList() {
       ${CLOUD ? `<button class="btn ghost grow" data-act="unit-share">🌍 Teilen</button>` : ''}
       <button class="btn danger grow" data-act="unit-del">🗑️ Löschen</button></div>` : ''}
   </div>
+  ${LST.unit === '*' && units.length ? `<div class="card"><h3>Units</h3><p class="small muted" style="margin-top:0">Namen antippen zum Anzeigen, ✏️ zum Umbenennen.</p>
+    ${units.map(u => `<div class="urow" style="align-items:center"><button class="btn ghost grow" style="text-align:left;justify-content:flex-start" data-act="unit-pick" data-u="${esc(u)}">${esc(u)} <span class="muted small">· ${cardsFor(d, LST.lang, u).length}</span></button><button class="btn ghost" aria-label="Umbenennen" data-act="unit-rename" data-u="${esc(u)}">✏️</button></div>`).join('')}</div>` : ''}
   <div class="card" id="vlist"></div>`;
   renderVList();
 }
@@ -3004,10 +3006,25 @@ const ACT = {
   'edit-save': el => saveEdit(el.dataset.id),
   'edit-del': el => delVocab(el.dataset.id),
   'modal-close': () => closeModal(),
-  'unit-rename': async () => {
-    const n = (prompt('Neuer Name für „' + LST.unit + '“:', LST.unit) || '').trim();
-    if (!n || n === LST.unit) return;
-    try { await unitRename(PD(), LST.lang, LST.unit, n); LST.unit = n; toast('Umbenannt'); renderList(); } catch (e) { toast('Fehler: ' + e.message, true); }
+  'unit-pick': el => { LST.unit = el.dataset.u; renderList(); },
+  'unit-rename': el => {
+    const u = el.dataset.u || LST.unit;
+    openModal(`<h2>Unit umbenennen</h2>
+      <div class="f"><label>Neuer Name für „${esc(u)}“</label><input id="urn" class="field" value="${esc(u)}" autocapitalize="sentences"></div>
+      <p class="small muted">Alle Vokabeln und der Lernstand bleiben erhalten. Gibt es den neuen Namen schon, werden beide Units zusammengelegt.</p>
+      <div class="row"><button class="btn ghost grow" data-act="modal-close">Abbrechen</button><button class="btn primary grow" data-act="unit-rename-save" data-u="${esc(u)}">Speichern</button></div>`);
+    const i = $('#urn'); if (i) { i.focus(); i.select(); }
+  },
+  'unit-rename-save': async el => {
+    const u = el.dataset.u, n = ($('#urn').value || '').trim();
+    if (!n) return toast('Bitte einen Namen eingeben', true);
+    if (n === u) return closeModal();
+    try {
+      await unitRename(PD(), LST.lang, u, n);
+      if (LST.unit === u) LST.unit = n;
+      if (S.prefs.unit === u && S.prefs.lang === LST.lang) { S.prefs.unit = n; savePrefs(); }
+      closeModal(); toast('Umbenannt in „' + n + '“'); renderList();
+    } catch (e) { toast('Fehler: ' + e.message, true); }
   },
   'unit-del': async () => {
     const n = cardsFor(PD(), LST.lang, LST.unit).length;
@@ -3098,6 +3115,7 @@ document.addEventListener('change', e => {
   else if (id === 'bfile') { const f = e.target.files[0]; e.target.value = ''; if (f) importBackup(f); }
 });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (document.activeElement || {}).id === 'urn') { e.preventDefault(); const b = $('[data-act=unit-rename-save]'); if (b) b.click(); return; }
   if (e.key === 'Enter' && /^tv\d$/.test((document.activeElement || {}).id || '')) { const nx = $('#tv' + (+document.activeElement.id.slice(2) + 1)); if (nx) { e.preventDefault(); nx.focus(); return; } }
   if (e.key !== 'Enter' || VIEW !== 'session' || !SES) return;
   const a = document.activeElement;
